@@ -22,7 +22,7 @@
               :loading="loading"
               @click="emit('confirm')"
             >
-              {{ loading ? "Loading..." : confirmText }}  
+              {{ loading ? "loading..... " : confirmText }}  
             </BaseButton>
           </div>
         </div>

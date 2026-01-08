@@ -2,16 +2,21 @@
   <div class="container-fluid py-4">
     <!-- Page title -->
     <div class="mb-4">
-      <h2 class="fw-bold">Create Article</h2>
+      <h2 class="fw-bold">
+        {{ isEdit ? "Update Article" : "Create Article" }}
+      </h2>
       <p class="text-muted">
-        Compose a new article and publish it to your platform.
+        {{
+          isEdit
+            ? "Update your article information."
+            : "Compose a new article and publish it to your platform."
+        }}
       </p>
     </div>
 
     <!-- Card -->
     <div class="card shadow-sm border-0">
       <div class="card-body p-4">
-        <!-- Form -->
         <form @submit.prevent="submitForm">
           <fieldset :disabled="loading">
             <!-- Title -->
@@ -35,7 +40,7 @@
                 class="form-select form-select-lg"
                 v-model="form.categoryId"
               >
-                <option selected disabled value="">Select category</option>
+                <option disabled value="">Select category</option>
                 <option
                   v-for="category in categoryStore.dataCategory"
                   :key="category.id"
@@ -91,7 +96,7 @@
                   v-if="loading"
                   class="spinner-border spinner-border-sm me-1"
                 ></span>
-                Publish
+                {{ isEdit ? "Update" : "Publish" }}
               </button>
             </div>
           </fieldset>
@@ -102,45 +107,79 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
-import { useCategoryStore } from "@/stores/category";
-import BaseInput from "@/components/ui/BaseInput.vue";
+import { onMounted, reactive, ref, computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { z } from "zod";
 import api from "../../../../API/api";
-import router from "@/router";
+import BaseInput from "@/components/ui/BaseInput.vue";
+import { useCategoryStore } from "@/stores/category";
 
+const route = useRoute();
+const router = useRouter();
 const categoryStore = useCategoryStore();
-const loading = ref(false);
 
-// Form state
+/* ------------------ MODE ------------------ */
+const isEdit = computed(() => !!route.params.id);
+const articleId = computed(() => route.params.id);
+
+/* ------------------ STATE ------------------ */
+const loading = ref(false);
+const thumbnailInput = ref(null);
+
+/* ------------------ FORM ------------------ */
 const form = reactive({
   title: "",
   content: "",
-  categoryId: "",
+  categoryId: "", // MUST be number later
   thumbnail: null,
 });
 
-// Error messages
+/* ------------------ ERRORS ------------------ */
 const errorTitle = ref("");
 const errorContent = ref("");
 const errorCategory = ref("");
 
-// Load categories on mount
+/* ------------------ VALIDATION ------------------ */
+const ArticleSchema = z.object({
+  title: z.string().min(1).max(200),
+  content: z.string().min(10),
+  categoryId: z.number().min(1),
+});
+
+/* ------------------ LOAD ARTICLE (EDIT) ------------------ */
+const loadArticle = async () => {
+  if (!isEdit.value) return;
+
+  const res = await api.get(`/articles/${articleId.value}`);
+  const article = res.data.data;
+
+  form.title = article.title;
+  form.content = article.content;
+
+  // ✅ CRITICAL FIX (map correct field + force number)
+  form.categoryId = Number(article.category_id ?? article.category?.id);
+};
+
+/* ------------------ MOUNTED (ORDER MATTERS) ------------------ */
 onMounted(async () => {
   loading.value = true;
+
+  // 1️⃣ Load categories FIRST
   await categoryStore.getcategory();
+
+  // 2️⃣ THEN load article
+  await loadArticle();
+
   loading.value = false;
 });
 
-// File input
-const thumbnailInput = ref(null);
-function handleFileChange(event) {
-  const file = event.target.files[0];
-  form.thumbnail = file || null;
-}
+/* ------------------ FILE ------------------ */
+const handleFileChange = (e) => {
+  form.thumbnail = e.target.files[0] || null;
+};
 
-// Reset form
-function resetForm() {
+/* ------------------ RESET ------------------ */
+const resetForm = () => {
   form.title = "";
   form.content = "";
   form.categoryId = "";
@@ -149,65 +188,51 @@ function resetForm() {
   errorContent.value = "";
   errorCategory.value = "";
   if (thumbnailInput.value) thumbnailInput.value.value = null;
-}
+};
 
-// Zod validation
-const ArticleSchema = z.object({
-  title: z
-    .string()
-    .min(1, "Title is required")
-    .max(200, "Title must not exceed 200 characters"),
-  content: z.string().min(10, "Content must be at least 10 characters long"),
-  categoryId: z.number().min(1, "Category is required"),
-});
-
-// Submit handler
+/* ------------------ SUBMIT ------------------ */
 const submitForm = async () => {
   errorTitle.value = "";
   errorContent.value = "";
   errorCategory.value = "";
 
-  const result = ArticleSchema.safeParse({
+  const parsed = ArticleSchema.safeParse({
     title: form.title.trim(),
     content: form.content.trim(),
     categoryId: Number(form.categoryId),
   });
 
-  if (!result.success) {
-    const formatted = result.error.format();
-    errorTitle.value = formatted.title?._errors[0] || "";
-    errorContent.value = formatted.content?._errors[0] || "";
-    errorCategory.value = formatted.categoryId?._errors[0] || "";
+  if (!parsed.success) {
+    const e = parsed.error.format();
+    errorTitle.value = e.title?._errors[0] || "";
+    errorContent.value = e.content?._errors[0] || "";
+    errorCategory.value = e.categoryId?._errors[0] || "";
     return;
   }
 
   loading.value = true;
 
   try {
-    // Step 1: Create article
-    const articleRes = await api.post("/articles", {
-      title: form.title.trim(),
-      content: form.content.trim(),
-      categoryId: Number(form.categoryId),
-    });
+    let id = articleId.value;
 
-    const articleId = articleRes.data.data.id;
-
-    // Step 2: Upload thumbnail if exists
-    if (form.thumbnail) {
-      const formData = new FormData();
-      formData.append("thumbnail", form.thumbnail, form.thumbnail.name);
-
-      await api.post(`/articles/${articleId}/thumbnail`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+    // UPDATE
+    if (isEdit.value) {
+      await api.put(`/articles/${id}`, parsed.data);
+    }
+    // CREATE
+    else {
+      const res = await api.post("/articles", parsed.data);
+      id = res.data.data.id;
     }
 
-    router.push({ name: "ArticleView" });
-    resetForm();
-  } catch (err) {
-    console.error(err.response?.data || err);
-    alert("Failed to publish article. Check console for details.");
+    // THUMBNAIL (optional)
+    if (form.thumbnail) {
+      const fd = new FormData();
+      fd.append("thumbnail", form.thumbnail);
+      await api.post(`/articles/${id}/thumbnail`, fd);
+    }
+
+    router.push({ name: "MyArticles" });
   } finally {
     loading.value = false;
   }

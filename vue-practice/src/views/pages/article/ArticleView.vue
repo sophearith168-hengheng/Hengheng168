@@ -1,63 +1,9 @@
-<!-- <template>
-  <div class="container my-5">
-    <h3 class="mb-4">My Articles</h3>
-
-    <BaseTable
-      :headers="['Title', 'Category', 'Created At']"
-      :fields="['title', 'categoryName', 'createdAt']"
-      :items="articles"
-      @view="viewArticle"
-      @edit="editArticle"
-      @delete="deleteArticle"
-    />
-  </div>
-</template>
-
-<script setup>
-import { ref, onMounted } from "vue";
-import { useRouter } from "vue-router";
-import api from "../../../../API/api";
-import BaseTable from "@/components/ui/BaseTable.vue";
-import { useDate } from "@/composable/dateformat";
-
-const date = useDate().formatDate;
-
-const router = useRouter();
-const articles = ref([]);
-
-const getMyArticles = async () => {
-  const res = await api.get(
-    "/articles/own?search=&_page=1&_per_page=10&sortBy=createdAt&sortDir=asc"
-  );
-  articles.value = res.data.data.items.map((a) => ({
-    ...a,
-    categoryName: a.category?.name || "N/A",
-    createdAt: date(a.createdAt),
-  }));
-};
-
-onMounted(getMyArticles);
-
-const viewArticle = (id) => {
-  router.push({ name: "ArticleDetail", params: { id } });
-};
-
-const editArticle = (id) => {
-  router.push({ name: "ArticleEdit", params: { id } });
-};
-
-const deleteArticle = async (id) => {
-  if (!confirm("Delete this article?")) return;
-  await api.delete(`/articles/${id}`);
-  getMyArticles();
-};
-</script> -->
 <template>
   <div class="container my-5">
     <h3 class="mb-4">My Articles</h3>
 
     <router-link :to="{ name: 'CreateArticle' }" class="btn btn-primary mb-3">
-      Create Article
+      {{ articleStore.title }}
     </router-link>
 
     <BaseTable :columns="columns" :rows="rows">
@@ -105,6 +51,9 @@ import api from "../../../../API/api";
 import BaseTable from "@/components/ui/BaseTable.vue";
 import BaseModal from "@/components/ui/modalLogout.vue";
 import { useDate } from "@/composable/dateformat";
+import { useArticleStore } from "@/stores/articlestore";
+
+const articleStore = useArticleStore();
 
 const router = useRouter();
 const date = useDate().formatDate;
@@ -144,9 +93,10 @@ onMounted(getMyArticles);
 //   router.push({ name: "ArticleDetail", params: { id } });
 // };
 
-// const editArticle = (id) => {
-//   router.push({ name: "ArticleEdit", params: { id } });
-// };
+// edit
+const editArticle = (id) => {
+  router.push({ name: "updateArticle", params: { id } });
+};
 
 // delete modal
 const openDeleteModal = (row) => {

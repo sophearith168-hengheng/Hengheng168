@@ -53,6 +53,12 @@ const router = createRouter({
           meta: { title: "Create Article Page" },
         },
         {
+          path: "update/:id",
+          name: "updateArticle",
+          component: CreateArticle,
+          meta: { title: "update Article Page" },
+        },
+        {
           path: "/article/:id",
           name: "ArticleDetail",
           component: ArticleDetail,
